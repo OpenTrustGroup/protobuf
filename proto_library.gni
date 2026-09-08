@@ -93,12 +93,6 @@ template("proto_library") {
   assert(defined(invoker.sources), "Need sources for proto_library")
   proto_sources = invoker.sources
 
-  # Don't apply OS-specific sources filtering to the assignments later on.
-  # Platform files should have gotten filtered out in the sources assignment
-  # when this template was invoked. If they weren't, it was on purpose and
-  # this template shouldn't re-apply the filter.
-  set_sources_assignment_filter([])
-
   if (defined(invoker.generate_cc)) {
     generate_cc = invoker.generate_cc
   } else {
@@ -188,6 +182,11 @@ template("proto_library") {
   protos = rebase_path(invoker.sources, proto_in_dir)
   protogens = []
 
+  # The subset of the outputs that is C++, and so belongs in the sources of the
+  # library built below. The Python and Go stubs are outputs of the action and
+  # inputs to nothing here.
+  protogens_cc = []
+
   # List output files.
   foreach(proto, protos) {
     proto_dir = get_path_info(proto, "dir")
@@ -195,7 +194,7 @@ template("proto_library") {
     proto_path = proto_dir + "/" + proto_name
 
     if (generate_cc) {
-      protogens += [
+      protogens_cc += [
         "$cc_out_dir/$proto_path.pb.h",
         "$cc_out_dir/$proto_path.pb.cc",
       ]
@@ -208,10 +207,12 @@ template("proto_library") {
     }
     if (generate_with_plugin) {
       foreach(suffix, generator_plugin_suffixes) {
-        protogens += [ "$cc_out_dir/${proto_path}${suffix}" ]
+        protogens_cc += [ "$cc_out_dir/${proto_path}${suffix}" ]
       }
     }
   }
+
+  protogens += protogens_cc
 
   action_name = "${target_name}_gen"
   source_set_name = target_name
@@ -346,7 +347,7 @@ template("proto_library") {
                              "visibility",
                            ])
 
-    sources = get_target_outputs(":$action_name")
+    sources = get_path_info(protogens_cc, "abspath")
 
     if (defined(invoker.extra_configs)) {
       configs += invoker.extra_configs
